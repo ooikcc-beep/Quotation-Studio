@@ -1,0 +1,1 @@
+ALTER TABLE `machine_templates` ADD `company_id` text;

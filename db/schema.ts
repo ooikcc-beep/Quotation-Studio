@@ -1,0 +1,17 @@
+import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core';
+export const quotations = sqliteTable('quotations', { id: text('id').primaryKey(), owner: text('owner').notNull(), data: text('data').notNull(), updated: text('updated').notNull() });
+export const machineTemplates = sqliteTable('machine_templates', { id: text('id').primaryKey(), owner: text('owner').notNull(), name: text('name').notNull(), specifications: text('specifications').notNull(), imageId: text('image_id'), companyId: text('company_id') });
+export const quotationSequence = sqliteTable('quotation_sequence', { id: integer('id').primaryKey({autoIncrement:true}) });
+export const quoteSettings = sqliteTable('quote_settings', { id: text('id').primaryKey(), paymentOptions: text('payment_options').notNull(), validityOptions: text('validity_options').notNull() });
+export const quotationReservations = sqliteTable('quotation_reservations', { id: text('id').primaryKey(), owner: text('owner').notNull(), number: text('number').notNull().unique() });
+export const adminCredentials = sqliteTable('admin_credentials', { id: text('id').primaryKey(), username: text('username').notNull(), salt: text('salt').notNull(), passwordHash: text('password_hash').notNull(), failures: integer('failures').notNull().default(0), lockedUntil: integer('locked_until').notNull().default(0) });
+export const adminSessions = sqliteTable('admin_sessions', { tokenHash: text('token_hash').primaryKey(), userId: text('user_id').notNull(), expiresAt: integer('expires_at').notNull() });
+export const staffMembers = sqliteTable('staff_members', { email: text('email').primaryKey(), name: text('name').notNull(), active: integer('active').notNull().default(1), createdAt: text('created_at').notNull() });
+
+export const staffAccounts = sqliteTable('staff_accounts', { id: text('id').primaryKey(), username: text('username').notNull().unique(), name: text('name').notNull(), salt: text('salt').notNull(), passwordHash: text('password_hash').notNull(), status: text('status').notNull(), companyId: text('company_id').notNull().default('twister'), role: text('role').notNull().default('staff'), createdAt: text('created_at').notNull(), failures: integer('failures').notNull().default(0), lockedUntil: integer('locked_until').notNull().default(0) });
+export const staffSessions = sqliteTable('staff_sessions', { tokenHash: text('token_hash').primaryKey(), userId: text('user_id').notNull(), expiresAt: integer('expires_at').notNull() });
+export const authLimits = sqliteTable('auth_limits', { key: text('key').primaryKey(), count: integer('count').notNull(), resetAt: integer('reset_at').notNull() });
+
+export const companies = sqliteTable('companies', { id: text('id').primaryKey(), name: text('name').notNull(), status: text('status').notNull().default('active'), address: text('address').notNull().default(''), contact: text('contact').notNull().default(''), letterheadId: text('letterhead_id'), logoId: text('logo_id'), sidebarLogoId: text('sidebar_logo_id'), createdAt: text('created_at').notNull() });
+export const appSettings = sqliteTable('app_settings', { id: text('id').primaryKey(), logoId: text('logo_id') });
+export const customerRecipients = sqliteTable('customer_recipients', { id: text('id').primaryKey(), owner: text('owner').notNull(), customerKey: text('customer_key').notNull(), email: text('email').notNull(), createdAt: text('created_at').notNull() });

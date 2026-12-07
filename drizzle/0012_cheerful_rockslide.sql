@@ -1,0 +1,1 @@
+ALTER TABLE `companies` ADD `sidebar_logo_id` text;
