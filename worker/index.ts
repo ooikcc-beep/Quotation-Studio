@@ -1,4 +1,5 @@
 import handler from "vinext/server/fetch-handler";
+import { runWithDatabase } from "../db";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
@@ -23,7 +24,8 @@ const worker = {
         },
       };
     }
-    return runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx));
+    return runWithConnectorBinding(binding, () =>
+      runWithDatabase(env.DATABASE_URL, () => Promise.resolve(handler.fetch(request, env, ctx))));
   },
 };
 
