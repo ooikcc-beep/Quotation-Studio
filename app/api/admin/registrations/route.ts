@@ -1,6 +1,6 @@
 import { visibleUsername,findCompanyAccount,storedUsername } from '../../../../lib/company-username';
 import { emailUsernameError } from '../../../../lib/username';
-import { getDb } from '../../../../db';
+import { getDb, runBatch } from '../../../../db';
 import { staffAccounts,staffSessions } from '../../../../db/schema';
 import { getCompanyAdministrator,sameOrigin,passwordHash,randomHex } from '../../../../lib/access';
 import { eq,and,inArray } from 'drizzle-orm';
@@ -40,13 +40,14 @@ async function updateAccount(user:AppUser,d:AccountInput){
   if(role!=='staff'&&role!=='company_admin')return NextResponse.json({error:'Choose User or Admin.'},{status:400});
   if(!name||name.length>120)return NextResponse.json({error:'Enter the name (up to 120 characters).'}, {status:400});const emailError=emailUsernameError(username);if(emailError)return NextResponse.json({error:emailError},{status:400});
   const duplicate=await findCompanyAccount(user.companyId,username);if(duplicate&&duplicate.id!==row.id)return NextResponse.json({error:'This email is already used in this company.'},{status:409});
-  try{await db.batch([db.update(staffAccounts).set({name,role,username:storedUsername(user.companyId,username)}).where(and(eq(staffAccounts.id,row.id),eq(staffAccounts.companyId,user.companyId))),db.delete(staffSessions).where(eq(staffSessions.userId,row.id))])}catch(e){if(e instanceof Error&&/unique constraint/i.test(e.message))return NextResponse.json({error:'This email is already used in this company.'},{status:409});console.error('Unable to update company account');return NextResponse.json({error:'Could not update the account. Please try again.'},{status:500})}
+  try{await runBatch(db, transaction => [transaction.update(staffAccounts).set({name,role,username:storedUsername(user.companyId,username)}).where(and(eq(staffAccounts.id,row.id),eq(staffAccounts.companyId,user.companyId))),transaction.delete(staffSessions).where(eq(staffSessions.userId,row.id))])}catch(e){if(e instanceof Error&&/unique constraint/i.test(e.message))return NextResponse.json({error:'This email is already used in this company.'},{status:409});console.error('Unable to update company account');return NextResponse.json({error:'Could not update the account. Please try again.'},{status:500})}
   return NextResponse.json({ok:true});
  }
  if(typeof d.password==='string'){
   if(d.password.length<7||d.password.length>9)return NextResponse.json({error:'Password must be 7 to 9 characters.'},{status:400});
-  const salt=randomHex(16),hash=await passwordHash(d.password,salt);await db.batch([db.update(staffAccounts).set({salt,passwordHash:hash,failures:0,lockedUntil:0}).where(and(eq(staffAccounts.id,row.id),eq(staffAccounts.companyId,user.companyId))),db.delete(staffSessions).where(eq(staffSessions.userId,row.id))]);return NextResponse.json({ok:true});
+  const salt=randomHex(16),hash=await passwordHash(d.password,salt);await runBatch(db, transaction => [transaction.update(staffAccounts).set({salt,passwordHash:hash,failures:0,lockedUntil:0}).where(and(eq(staffAccounts.id,row.id),eq(staffAccounts.companyId,user.companyId))),transaction.delete(staffSessions).where(eq(staffSessions.userId,row.id))]);return NextResponse.json({ok:true});
  }
  if(d.status!=='active'&&d.status!=='suspended')return NextResponse.json({error:'Invalid status.'},{status:400});
- await db.batch([db.update(staffAccounts).set({status:d.status}).where(and(eq(staffAccounts.id,row.id),eq(staffAccounts.companyId,user.companyId))),...(d.status==='suspended'?[db.delete(staffSessions).where(eq(staffSessions.userId,row.id))]:[])]);return NextResponse.json({ok:true});
+ const status=d.status;
+ await runBatch(db, transaction => [transaction.update(staffAccounts).set({status}).where(and(eq(staffAccounts.id,row.id),eq(staffAccounts.companyId,user.companyId))),...(status==='suspended'?[transaction.delete(staffSessions).where(eq(staffSessions.userId,row.id))]:[])]);return NextResponse.json({ok:true});
 }

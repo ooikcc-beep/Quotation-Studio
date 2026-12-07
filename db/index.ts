@@ -1,13 +1,32 @@
-import { env } from "cloudflare:workers";
-import { drizzle } from "drizzle-orm/d1";
+import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
 import * as schema from "./schema";
 
-export function getDb() {
-  if (!env.DB) {
-    throw new Error(
-      "Cloudflare D1 binding `DB` is unavailable. Set the `d1` field in .openai/hosting.json to `DB` or let your control plane inject the real binding values before using the database."
-    );
-  }
+type Database = PostgresJsDatabase<typeof schema>;
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
-  return drizzle(env.DB, { schema });
+let database: Database | undefined;
+
+export function getDb(): Database {
+  if (database) return database;
+
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("The Quotation Studio database is not configured.");
+
+  const client = postgres(url, {
+    max: 1,
+    prepare: false,
+    ssl: { rejectUnauthorized: true },
+  });
+  database = drizzle(client, { schema });
+  return database;
+}
+
+export async function runBatch(
+  db: Database,
+  statements: (transaction: Transaction) => readonly PromiseLike<unknown>[],
+): Promise<void> {
+  await db.transaction(async (transaction) => {
+    for (const statement of statements(transaction)) await statement;
+  });
 }

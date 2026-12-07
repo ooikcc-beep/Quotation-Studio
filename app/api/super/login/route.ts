@@ -1,4 +1,4 @@
-import { getDb } from '../../../../db';
+import { getDb, runBatch } from '../../../../db';
 import { adminCredentials, adminSessions } from '../../../../db/schema';
 import { getAuthorizedUser, sameOrigin, passwordHash, randomHex, secureEqual } from '../../../../lib/access';
 import { emailUsernameError } from '../../../../lib/username';
@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   return NextResponse.json({error:'Current password is incorrect.'}, {status:401});
  }
  const salt=password ? randomHex(16) : row.salt, hash=password ? await passwordHash(password,salt) : row.passwordHash;
- await db.batch([db.update(adminCredentials).set({username,salt,passwordHash:hash,failures:0,lockedUntil:0}).where(eq(adminCredentials.id,'owner')),db.delete(adminSessions)]);
+ await runBatch(db, transaction => [transaction.update(adminCredentials).set({username,salt,passwordHash:hash,failures:0,lockedUntil:0}).where(eq(adminCredentials.id,'owner')),transaction.delete(adminSessions)]);
  const response=NextResponse.json({ok:true});
  response.cookies.set('quote_app_admin_session','',{httpOnly:true,secure:new URL(req.url).protocol==='https:',sameSite:'strict',path:'/',maxAge:0});
  return response;

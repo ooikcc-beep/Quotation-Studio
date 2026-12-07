@@ -1,6 +1,6 @@
 import { findCompanyAccount,storedUsername,visibleUsername } from '../../../lib/company-username';
 import { emailUsernameError } from '../../../lib/username';
-import { getDb } from '../../../db';
+import { getDb, runBatch } from '../../../db';
 import { staffAccounts,staffSessions,companies,adminCredentials,quotations,quotationReservations,machineTemplates } from '../../../db/schema';
 import { getAuthorizedUser,sameOrigin,passwordHash,randomHex } from '../../../lib/access';
 import { and,eq } from 'drizzle-orm';
@@ -16,7 +16,7 @@ export async function DELETE(req:Request){
  if(typeof d.id!=='string')return NextResponse.json({error:'Invalid account.'},{status:400});
  const db=getDb();const [row]=await db.select({id:staffAccounts.id}).from(staffAccounts).where(and(eq(staffAccounts.id,d.id),eq(staffAccounts.role,'company_admin')));
  if(!row)return NextResponse.json({error:'Administrator not found.'},{status:404});
- await db.batch([db.update(staffAccounts).set({role:'archived_admin',status:'suspended'}).where(and(eq(staffAccounts.id,row.id),eq(staffAccounts.role,'company_admin'))),db.delete(staffSessions).where(eq(staffSessions.userId,row.id))]);
+ await runBatch(db, transaction => [transaction.update(staffAccounts).set({role:'archived_admin',status:'suspended'}).where(and(eq(staffAccounts.id,row.id),eq(staffAccounts.role,'company_admin'))),transaction.delete(staffSessions).where(eq(staffSessions.userId,row.id))]);
  return NextResponse.json({ok:true});
 }
 export async function PATCH(req:Request){
@@ -39,21 +39,21 @@ export async function PATCH(req:Request){
    const [template]=await db.select({id:machineTemplates.id}).from(machineTemplates).where(eq(machineTemplates.owner,owner)).limit(1);
    if(quote||reservation||template)return NextResponse.json({error:'This administrator has quotation or template activity. Create a separate administrator for the other company to keep company data separate.'},{status:409});
    const newId=crypto.randomUUID();
-   try{await db.batch([
-    db.update(staffAccounts).set({username:'archived.'+row.id,role:'archived_admin',status:'suspended'}).where(and(eq(staffAccounts.id,row.id),eq(staffAccounts.role,'company_admin'))),
-    db.insert(staffAccounts).values({id:newId,name,username:storedUsername(companyId,username),companyId,role:'company_admin',status:row.status,salt:row.salt,passwordHash:row.passwordHash,failures:0,lockedUntil:0,createdAt:row.createdAt}),
-    db.delete(staffSessions).where(eq(staffSessions.userId,row.id))
+   try{await runBatch(db, transaction => [
+    transaction.update(staffAccounts).set({username:'archived.'+row.id,role:'archived_admin',status:'suspended'}).where(and(eq(staffAccounts.id,row.id),eq(staffAccounts.role,'company_admin'))),
+    transaction.insert(staffAccounts).values({id:newId,name,username:storedUsername(companyId,username),companyId,role:'company_admin',status:row.status,salt:row.salt,passwordHash:row.passwordHash,failures:0,lockedUntil:0,createdAt:row.createdAt}),
+    transaction.delete(staffSessions).where(eq(staffSessions.userId,row.id))
    ]);}catch{return NextResponse.json({error:'Could not move this administrator. The username may already be in use.'},{status:409})}
    return NextResponse.json({ok:true});
   }
-  try{await db.batch([db.update(staffAccounts).set({name,username:storedUsername(companyId,username)}).where(and(eq(staffAccounts.id,row.id),eq(staffAccounts.role,'company_admin'))),db.delete(staffSessions).where(eq(staffSessions.userId,row.id))]);}
+  try{await runBatch(db, transaction => [transaction.update(staffAccounts).set({name,username:storedUsername(companyId,username)}).where(and(eq(staffAccounts.id,row.id),eq(staffAccounts.role,'company_admin'))),transaction.delete(staffSessions).where(eq(staffSessions.userId,row.id))]);}
   catch{return NextResponse.json({error:'This email is already used in this company.'},{status:409})}
   return NextResponse.json({ok:true});
  }
  if(typeof d.password==='string'){
   if(d.password.length<7||d.password.length>9)return NextResponse.json({error:'Password must be 7 to 9 characters.'},{status:400});
   const salt=randomHex(16),hash=await passwordHash(d.password,salt);
-  await db.batch([db.update(staffAccounts).set({salt,passwordHash:hash,failures:0,lockedUntil:0}).where(eq(staffAccounts.id,row.id)),db.delete(staffSessions).where(eq(staffSessions.userId,row.id))]);return NextResponse.json({ok:true});
+  await runBatch(db, transaction => [transaction.update(staffAccounts).set({salt,passwordHash:hash,failures:0,lockedUntil:0}).where(eq(staffAccounts.id,row.id)),transaction.delete(staffSessions).where(eq(staffSessions.userId,row.id))]);return NextResponse.json({ok:true});
  }
  if(d.status!=='active'&&d.status!=='suspended')return NextResponse.json({error:'Invalid status.'},{status:400});
  await db.update(staffAccounts).set({status:d.status}).where(eq(staffAccounts.id,row.id));return NextResponse.json({ok:true});

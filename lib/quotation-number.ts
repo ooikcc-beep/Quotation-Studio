@@ -9,7 +9,7 @@ export async function reserveQuotation(id:string,owner:string):Promise<string> {
  if(prior.length){if(prior[0].owner!==owner)throw new Error('Forbidden');return prior[0].number;}
  for(;;){
   const [seq]=await db.insert(quotationSequence).values({}).returning();const number='QT-'+String(seq.id).padStart(6,'0');
-  const duplicate=await db.select({id:quotations.id}).from(quotations).where(sql`json_extract(${quotations.data}, '$.number') = ${number}`).limit(1);
+  const duplicate=await db.select({id:quotations.id}).from(quotations).where(sql`(${quotations.data}::jsonb ->> 'number') = ${number}`).limit(1);
   if(duplicate.length)continue;
   const inserted=await db.insert(quotationReservations).values({id,owner,number}).onConflictDoNothing().returning();
   if(inserted.length)return number;
